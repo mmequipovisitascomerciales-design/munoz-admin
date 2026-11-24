@@ -1844,6 +1844,8 @@ async function actualizarVideo() {
       method: 'PATCH', prefer: 'return=minimal',
       body: { valor: url }
     });
+    // Guardar también el tipo como 'video'
+    await saveConfig('splash_tipo', 'video');
     const actual = document.getElementById('kiosk-video-actual');
     if (actual) actual.value = url;
     document.getElementById('kiosk-video-nuevo').value = '';
