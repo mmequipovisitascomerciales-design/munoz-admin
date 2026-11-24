@@ -1652,7 +1652,7 @@ async function renderVideo() {
         <div id="panel-video" style="display:${tipo==='video'?'block':'none'}">
           <div class="form-group">
             <label>URL actual</label>
-            <input value="${currentUrl||'Sin video'}" disabled style="background:#eee;font-size:12px"/>
+            <input id="kiosk-video-actual" value="${currentUrl||'Sin video'}" disabled style="background:#eee;font-size:12px"/>
           </div>
           <div class="form-group">
             <label>Nueva URL o subir video</label>
@@ -1837,15 +1837,16 @@ async function guardarImagenesSplash() {
 
 
 async function actualizarVideo() {
-  const url = document.getElementById('video-url-nuevo')?.value.trim();
+  const url = document.getElementById('kiosk-video-nuevo')?.value.trim();
   if (!url) { showToast('Ingresá una URL', 'error'); return; }
   try {
     await sb('config_app?clave=eq.video_portada_url', {
       method: 'PATCH', prefer: 'return=minimal',
       body: { valor: url }
     });
-    document.getElementById('video-url-actual').value = url;
-    document.getElementById('video-url-nuevo').value = '';
+    const actual = document.getElementById('kiosk-video-actual');
+    if (actual) actual.value = url;
+    document.getElementById('kiosk-video-nuevo').value = '';
     const vid = document.getElementById('preview-video');
     if (vid) { vid.src = url; vid.load(); }
     showToast('Video actualizado correctamente', 'success');
