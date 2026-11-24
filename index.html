@@ -1968,6 +1968,12 @@ function previewWebVideo() {
   if(vid && url) { vid.src = url; vid.load(); }
 }
 
+function previewVideo() {
+  const url = document.getElementById('kiosk-video-nuevo')?.value.trim();
+  const vid = document.getElementById('preview-video');
+  if(vid && url) { vid.src = url; vid.load(); }
+}
+
 async function subirArchivoWeb(input, targetId, tipo, callback) {
   const file = input?.files?.[0];
   if(!file) return;
