@@ -2757,7 +2757,7 @@ async function renderClientes() {
           <button data-estado="pendiente" onclick="setCliEstado('pendiente')">Pendientes</button>
           <button data-estado="completado" onclick="setCliEstado('completado')">Completados</button>
         </div>
-        <input class="search-input" id="cli-search" placeholder="Buscar nombre, teléfono, domicilio…" oninput="cliFiltro.search=this.value.trim().toLowerCase();renderClientesTabla()"/>
+        <input class="search-input" id="cli-search" placeholder="Buscar nombre, DNI, teléfono…" oninput="cliFiltro.search=this.value.trim().toLowerCase();renderClientesTabla()"/>
         <select class="filter-select" id="cli-suc" onchange="cliFiltro.sucursal=this.value;renderClientesTabla()">
           <option value="">Todos los orígenes</option>
           <option value="manual">Carga manual</option>
@@ -2835,13 +2835,13 @@ function renderClientesTabla() {
   else if (cliFiltro.sucursal) data = data.filter(c => String(c.sucursal_id) === cliFiltro.sucursal);
   if (cliFiltro.search) {
     const q = cliFiltro.search;
-    data = data.filter(c => [c.nombre, c.apellido, c.telefono, c.domicilio, c.direccion_local, c.vendedor_nombre]
+    data = data.filter(c => [c.nombre, c.apellido, c.dni, c.telefono, c.domicilio, c.direccion_local, c.vendedor_nombre]
       .some(v => String(v || '').toLowerCase().includes(q)));
   }
   const rows = data.map(c => `
     <tr>
       <td style="font-size:12px;white-space:nowrap">${cliFecha(c.created_at)}</td>
-      <td><div style="font-weight:600">${esc(cliNombre(c))}</div><div style="font-size:11px;color:var(--text-3)">${esc(c.telefono || '—')}</div></td>
+      <td><div style="font-weight:600">${esc(cliNombre(c))}</div><div style="font-size:11px;color:var(--text-3)">${c.dni ? 'DNI ' + esc(c.dni) + ' · ' : ''}${esc(c.telefono || '—')}</div></td>
       <td style="font-size:12px;max-width:220px">
         ${c.domicilio ? `<div>${esc(c.domicilio)}</div>` : ''}
         ${c.direccion_local ? `<div style="color:var(--text-3)">Local: ${esc(c.direccion_local)}</div>` : ''}
@@ -2901,6 +2901,7 @@ function verCliente(id) {
       <span style="font-size:12px;color:var(--text-3)">Cargado el ${cliFecha(c.created_at)}${c.completado_at ? ' · Completado el ' + cliFecha(c.completado_at) : ''}</span>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      ${fila('DNI', c.dni)}
       ${fila('Teléfono', c.telefono)}
       ${fila('Condición de IVA', c.condicion_iva)}
       ${fila('Domicilio', c.domicilio)}
@@ -2930,9 +2931,10 @@ function formClienteHTML(c = {}) {
       <div class="form-group"><label>Apellido</label><input id="cf-apellido" value="${v('apellido')}" placeholder="Apellido"/></div>
     </div>
     <div class="form-row">
+      <div class="form-group"><label>DNI</label><input id="cf-dni" inputmode="numeric" maxlength="12" value="${v('dni')}" placeholder="Número de documento"/></div>
       <div class="form-group"><label>Teléfono</label><input id="cf-telefono" value="${v('telefono')}" placeholder="Ej: 3735 123456"/></div>
-      <div class="form-group"><label>Condición de IVA</label><select id="cf-iva">${ivaOpts}</select></div>
     </div>
+    <div class="form-group"><label>Condición de IVA</label><select id="cf-iva">${ivaOpts}</select></div>
     <div class="form-group"><label>Domicilio</label><input id="cf-domicilio" value="${v('domicilio')}" placeholder="Calle, número y localidad"/></div>
     <div class="form-group"><label>Dirección del local</label><input id="cf-local" value="${v('direccion_local')}" placeholder="Dirección del comercio"/></div>
     <div class="form-row">
@@ -2962,6 +2964,7 @@ function leerFormCliente() {
     nombre: g('cf-nombre'),
     apellido: g('cf-apellido') || null,
     telefono: g('cf-telefono') || null,
+    dni: g('cf-dni').replace(/[^0-9]/g, '') || null,
     condicion_iva: g('cf-iva') || 'Consumidor Final',
     domicilio: g('cf-domicilio') || null,
     direccion_local: g('cf-local') || null,
