@@ -175,6 +175,13 @@ tr:hover td{background:var(--off-white)}
 .badge-inactive{background:#fdecea;color:var(--red)}
 .badge-conectado{background:#eafbec;color:var(--green-dark)}
 .badge-desconectado{background:var(--off-white);color:var(--text-3)}
+.badge-pendiente{background:#fff6d6;color:#8a6d00}
+button.cli-estado{border:none;cursor:pointer;font-family:inherit;white-space:nowrap;gap:5px;transition:filter .15s}
+button.cli-estado:hover{filter:brightness(.93)}
+.cli-tabs{display:flex;border:1.5px solid var(--border)}
+.cli-tabs button{height:33px;padding:0 14px;font-size:12px;font-weight:600;color:var(--text-2);background:var(--white);border:none;cursor:pointer;font-family:inherit}
+.cli-tabs button + button{border-left:1.5px solid var(--border)}
+.cli-tabs button.on{background:var(--blue);color:#fff}
 
 /* ── MODAL ── */
 .modal-overlay{
@@ -334,6 +341,10 @@ tr:hover td{background:var(--off-white)}
       <div class="nav-item admin-only" onclick="showSection('presupuestos')" id="nav-presupuestos" data-section="presupuestos">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
         Presupuestos
+      </div>
+      <div class="nav-item admin-only" onclick="showSection('clientes')" id="nav-clientes" data-section="clientes">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+        Clientes
       </div>
       <div class="nav-item admin-only" onclick="showSection('apk')" id="nav-apk" data-section="apk">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
@@ -534,6 +545,7 @@ function showSection(section) {
     ofertas:'Ofertas y promociones',
     video:'Portada app',
     presupuestos:'Presupuestos',
+    clientes:'Clientes',
     apk:'App APK',
     mapa:'Mapa de dispositivos',
     vendedores:'Vendedores',
@@ -546,7 +558,7 @@ function showSection(section) {
   const fns = {
     dashboard: renderDashboard, articulos: renderArticulos, importar: renderImportar, video: renderVideo,
     'portada-web': renderPortadaWeb, apk: renderApk,
-    presupuestos: renderPresupuestos, mapa: renderMapa, ofertas: renderOfertas, sucursales: renderSucursales,
+    presupuestos: renderPresupuestos, clientes: renderClientes, mapa: renderMapa, ofertas: renderOfertas, sucursales: renderSucursales,
     vendedores: renderVendedores, usuarios: renderUsuarios,
   };
   if (fns[section]) fns[section]();
@@ -2596,6 +2608,9 @@ function nuevoUsuario() {
           <input type="checkbox" name="perm" value="presupuestos" checked style="accent-color:var(--blue)"> Presupuestos
         </label>
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+          <input type="checkbox" name="perm" value="clientes" style="accent-color:var(--blue)"> Clientes
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
           <input type="checkbox" name="perm" value="apk" style="accent-color:var(--blue)"> App APK
         </label>
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
@@ -2720,6 +2735,292 @@ function previewArticuloImg() {
 function formatCodigo(c) {
   const n = String(c).split('.')[0].replace(/[^0-9]/g,'');
   return n.length === 4 ? '0'+n : n;
+}
+
+// ══════════════════════════════════════════════
+// CLIENTES (tabla clientes_seguimiento)
+// ══════════════════════════════════════════════
+const IVA_OPCIONES = ['Consumidor Final', 'Monotributista', 'Responsable Inscripto'];
+let clientesData = [];
+let cliFiltro = { estado: '', search: '', sucursal: '' };
+
+async function renderClientes() {
+  if (!sucursales.length || !vendedores.length) { try { await loadBaseData(); } catch(e) {} }
+  const sucOpts = sucursales.map(s => `<option value="${s.id}">${esc(s.nombre)}</option>`).join('');
+  document.getElementById('content').innerHTML = `
+    <div class="stats-grid" id="cli-stats"></div>
+    <div class="table-card">
+      <div class="table-header">
+        <div class="table-header-title">Clientes</div>
+        <div class="cli-tabs" id="cli-tabs">
+          <button data-estado="" onclick="setCliEstado('')">Todos</button>
+          <button data-estado="pendiente" onclick="setCliEstado('pendiente')">Pendientes</button>
+          <button data-estado="completado" onclick="setCliEstado('completado')">Completados</button>
+        </div>
+        <input class="search-input" id="cli-search" placeholder="Buscar nombre, teléfono, domicilio…" oninput="cliFiltro.search=this.value.trim().toLowerCase();renderClientesTabla()"/>
+        <select class="filter-select" id="cli-suc" onchange="cliFiltro.sucursal=this.value;renderClientesTabla()">
+          <option value="">Todos los orígenes</option>
+          <option value="manual">Carga manual</option>
+          ${sucOpts}
+        </select>
+        <button class="btn-primary" onclick="nuevoCliente()">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Nuevo cliente
+        </button>
+      </div>
+      <div id="cli-table-wrap"><div style="text-align:center;padding:40px;color:var(--text-3)">Cargando...</div></div>
+    </div>
+  `;
+  document.getElementById('cli-search').value = cliFiltro.search;
+  document.getElementById('cli-suc').value = cliFiltro.sucursal;
+  await loadClientes();
+}
+
+async function loadClientes() {
+  try {
+    clientesData = await sb('clientes_seguimiento?select=*&order=created_at.desc&limit=1000') || [];
+  } catch(e) {
+    const msg = String(e.message || e);
+    const falta = msg.includes('clientes_seguimiento') || msg.includes('42P01') || msg.includes('PGRST205');
+    document.getElementById('cli-table-wrap').innerHTML = `<div style="text-align:center;padding:40px;color:var(--red)">
+      ${falta ? 'La tabla <b>clientes_seguimiento</b> todavía no existe. Creala corriendo el archivo <b>clientes_seguimiento.sql</b> en Supabase → SQL Editor.' : 'Error al cargar clientes: ' + esc(msg.slice(0,200))}
+    </div>`;
+    document.getElementById('cli-stats').innerHTML = '';
+    return;
+  }
+  renderClientesStats();
+  renderClientesTabla();
+}
+
+function renderClientesStats() {
+  const total = clientesData.length;
+  const pend  = clientesData.filter(c => c.estado === 'pendiente').length;
+  const comp  = clientesData.filter(c => c.estado === 'completado').length;
+  const inicioMes = new Date(); inicioMes.setDate(1); inicioMes.setHours(0,0,0,0);
+  const mes = clientesData.filter(c => new Date(c.created_at) >= inicioMes).length;
+  const conv = total ? Math.round(comp / total * 100) : 0;
+  document.getElementById('cli-stats').innerHTML = `
+    <div class="stat-card"><div class="stat-label">Clientes</div><div class="stat-value">${total}</div><div class="stat-sub">${mes} cargados este mes</div></div>
+    <div class="stat-card"><div class="stat-label">Pendientes</div><div class="stat-value" style="color:#8a6d00">${pend}</div><div class="stat-sub">Todavía no compraron</div></div>
+    <div class="stat-card"><div class="stat-label">Completados</div><div class="stat-value" style="color:var(--green-dark)">${comp}</div><div class="stat-sub">Ya realizaron la compra</div></div>
+    <div class="stat-card"><div class="stat-label">Conversión</div><div class="stat-value">${conv}%</div><div class="stat-sub">Completados sobre el total</div></div>
+  `;
+}
+
+function setCliEstado(estado) {
+  cliFiltro.estado = estado;
+  renderClientesTabla();
+}
+
+function cliFecha(iso) {
+  return iso ? new Date(iso).toLocaleString('es-AR', { timeZone:'America/Argentina/Buenos_Aires', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
+}
+function cliNombre(c) { return [c.nombre, c.apellido].filter(Boolean).join(' ') || '—'; }
+function cliOrigen(c) {
+  if (c.origen === 'manual') return '<span class="badge badge-desconectado">Carga manual</span>';
+  return `<span style="font-size:12px">App · ${esc(c.sucursal_nombre || '—')}</span>`;
+}
+
+function renderClientesTabla() {
+  document.querySelectorAll('#cli-tabs button').forEach(b => b.classList.toggle('on', b.dataset.estado === cliFiltro.estado));
+  let data = clientesData.slice();
+  if (cliFiltro.estado) data = data.filter(c => c.estado === cliFiltro.estado);
+  if (cliFiltro.sucursal === 'manual') data = data.filter(c => c.origen === 'manual');
+  else if (cliFiltro.sucursal) data = data.filter(c => String(c.sucursal_id) === cliFiltro.sucursal);
+  if (cliFiltro.search) {
+    const q = cliFiltro.search;
+    data = data.filter(c => [c.nombre, c.apellido, c.telefono, c.domicilio, c.direccion_local, c.vendedor_nombre]
+      .some(v => String(v || '').toLowerCase().includes(q)));
+  }
+  const rows = data.map(c => `
+    <tr>
+      <td style="font-size:12px;white-space:nowrap">${cliFecha(c.created_at)}</td>
+      <td><div style="font-weight:600">${esc(cliNombre(c))}</div><div style="font-size:11px;color:var(--text-3)">${esc(c.telefono || '—')}</div></td>
+      <td style="font-size:12px;max-width:220px">
+        ${c.domicilio ? `<div>${esc(c.domicilio)}</div>` : ''}
+        ${c.direccion_local ? `<div style="color:var(--text-3)">Local: ${esc(c.direccion_local)}</div>` : ''}
+        ${!c.domicilio && !c.direccion_local ? '—' : ''}
+      </td>
+      <td style="font-size:12px">${esc(c.condicion_iva || '—')}</td>
+      <td>${cliOrigen(c)}</td>
+      <td style="font-size:12px">${esc(c.vendedor_nombre || '—')}</td>
+      <td style="white-space:nowrap">${c.total ? '$' + Math.round(c.total).toLocaleString('es-AR') : '—'}</td>
+      <td>
+        <button class="badge cli-estado ${c.estado === 'completado' ? 'badge-active' : 'badge-pendiente'}" onclick="toggleEstadoCliente('${c.id}')" title="Click para cambiar">
+          ${c.estado === 'completado' ? '✓ Completado' : '● Pendiente'}
+        </button>
+      </td>
+      <td class="td-actions">
+        <button class="btn-sm btn-edit" onclick="verCliente('${c.id}')">Ver</button>
+        <button class="btn-sm btn-edit" onclick="editarCliente('${c.id}')">Editar</button>
+        <button class="btn-sm btn-danger" onclick="eliminarCliente('${c.id}')">Eliminar</button>
+      </td>
+    </tr>
+  `).join('');
+  document.getElementById('cli-table-wrap').innerHTML = `
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Fecha</th><th>Cliente</th><th>Domicilio / Local</th><th>IVA</th><th>Origen</th><th>Vendedor</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--text-3)">${clientesData.length ? 'Ningún cliente coincide con el filtro' : 'Todavía no hay clientes cargados'}</td></tr>`}</tbody>
+    </table>
+    </div>
+  `;
+}
+
+async function toggleEstadoCliente(id) {
+  const c = clientesData.find(x => x.id === id); if (!c) return;
+  const nuevo = c.estado === 'completado' ? 'pendiente' : 'completado';
+  try {
+    await sb(`clientes_seguimiento?id=eq.${id}`, { method:'PATCH', prefer:'return=minimal',
+      body:{ estado:nuevo, completado_at: nuevo === 'completado' ? new Date().toISOString() : null } });
+    c.estado = nuevo; c.completado_at = nuevo === 'completado' ? new Date().toISOString() : null;
+    renderClientesStats(); renderClientesTabla();
+    showToast(nuevo === 'completado' ? 'Marcado como completado' : 'Marcado como pendiente', 'success');
+  } catch(e) { showToast('No se pudo cambiar el estado', 'error'); }
+}
+
+function verCliente(id) {
+  const c = clientesData.find(x => x.id === id); if (!c) return;
+  const fila = (label, val) => `<div><div style="font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.06em">${label}</div><div style="font-size:14px;margin-top:2px">${val ? esc(val) : '—'}</div></div>`;
+  const items = Array.isArray(c.items) ? c.items : [];
+  const itemsHTML = items.length ? `
+    <div style="font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.06em;margin:20px 0 8px">Productos del presupuesto</div>
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead><tr><th>Código</th><th>Artículo</th><th style="text-align:center">Cant.</th><th style="text-align:right">Precio</th></tr></thead>
+      <tbody>${items.map(i => `<tr><td>${esc(i.codigo || '—')}</td><td>${esc(i.nombre || '')}</td><td style="text-align:center">${esc(i.qty ?? '')}</td><td style="text-align:right">${i.precio ? '$' + Math.round(i.precio).toLocaleString('es-AR') : '—'}</td></tr>`).join('')}</tbody>
+    </table>` : '';
+  openModal(cliNombre(c), `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
+      <span class="badge ${c.estado === 'completado' ? 'badge-active' : 'badge-pendiente'}">${c.estado === 'completado' ? '✓ Completado' : '● Pendiente'}</span>
+      <span style="font-size:12px;color:var(--text-3)">Cargado el ${cliFecha(c.created_at)}${c.completado_at ? ' · Completado el ' + cliFecha(c.completado_at) : ''}</span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      ${fila('Teléfono', c.telefono)}
+      ${fila('Condición de IVA', c.condicion_iva)}
+      ${fila('Domicilio', c.domicilio)}
+      ${fila('Dirección del local', c.direccion_local)}
+      ${fila('Origen', c.origen === 'manual' ? 'Carga manual' : 'App · ' + (c.sucursal_nombre || '—'))}
+      ${fila('Vendedor', c.vendedor_nombre)}
+      ${fila('Medio de pago', c.medio_pago)}
+      ${fila('Total estimado', c.total ? '$' + Math.round(c.total).toLocaleString('es-AR') : '')}
+    </div>
+    ${c.observaciones ? `<div style="margin-top:16px">${fila('Observaciones', c.observaciones)}</div>` : ''}
+    ${itemsHTML}
+  `, [
+    { label:'Cerrar', cls:'', action: closeModal },
+    { label:'Editar', cls:'btn-edit', action: () => editarCliente(id) },
+    { label: c.estado === 'completado' ? 'Marcar pendiente' : 'Marcar completado', cls:'btn-success', action: async () => { closeModal(); await toggleEstadoCliente(id); } },
+  ]);
+}
+
+function formClienteHTML(c = {}) {
+  const v = k => esc(c[k] ?? '');
+  const ivaOpts = IVA_OPCIONES.map(o => `<option ${ (c.condicion_iva || 'Consumidor Final') === o ? 'selected' : ''}>${o}</option>`).join('');
+  const sucOpts = sucursales.map(s => `<option value="${s.id}" ${String(c.sucursal_id) === String(s.id) ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('');
+  const venOpts = vendedores.map(x => `<option value="${x.id}" ${String(c.vendedor_id) === String(x.id) ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('');
+  return `
+    <div class="form-row">
+      <div class="form-group"><label>Nombre *</label><input id="cf-nombre" value="${v('nombre')}" placeholder="Nombre"/></div>
+      <div class="form-group"><label>Apellido</label><input id="cf-apellido" value="${v('apellido')}" placeholder="Apellido"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Teléfono</label><input id="cf-telefono" value="${v('telefono')}" placeholder="Ej: 3735 123456"/></div>
+      <div class="form-group"><label>Condición de IVA</label><select id="cf-iva">${ivaOpts}</select></div>
+    </div>
+    <div class="form-group"><label>Domicilio</label><input id="cf-domicilio" value="${v('domicilio')}" placeholder="Calle, número y localidad"/></div>
+    <div class="form-group"><label>Dirección del local</label><input id="cf-local" value="${v('direccion_local')}" placeholder="Dirección del comercio"/></div>
+    <div class="form-row">
+      <div class="form-group"><label>Sucursal</label><select id="cf-suc"><option value="">Sin sucursal</option>${sucOpts}</select></div>
+      <div class="form-group"><label>Vendedor</label><select id="cf-ven"><option value="">Sin vendedor</option>${venOpts}</select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Medio de pago</label><input id="cf-medio" value="${v('medio_pago')}" placeholder="Ej: Contado, 6 cuotas…"/></div>
+      <div class="form-group"><label>Total estimado ($)</label><input id="cf-total" type="number" min="0" step="1" value="${c.total ? Math.round(c.total) : ''}" placeholder="0"/></div>
+    </div>
+    <div class="form-group"><label>Estado</label>
+      <select id="cf-estado">
+        <option value="pendiente" ${c.estado !== 'completado' ? 'selected' : ''}>Pendiente — todavía no compró</option>
+        <option value="completado" ${c.estado === 'completado' ? 'selected' : ''}>Completado — ya realizó la compra</option>
+      </select>
+    </div>
+    <div class="form-group"><label>Observaciones</label><textarea id="cf-obs" rows="3" placeholder="Notas sobre el cliente…">${v('observaciones')}</textarea></div>
+  `;
+}
+
+function leerFormCliente() {
+  const g = id => document.getElementById(id)?.value.trim() || '';
+  const sucId = g('cf-suc'), venId = g('cf-ven');
+  const suc = sucursales.find(s => String(s.id) === sucId);
+  const ven = vendedores.find(x => String(x.id) === venId);
+  return {
+    nombre: g('cf-nombre'),
+    apellido: g('cf-apellido') || null,
+    telefono: g('cf-telefono') || null,
+    condicion_iva: g('cf-iva') || 'Consumidor Final',
+    domicilio: g('cf-domicilio') || null,
+    direccion_local: g('cf-local') || null,
+    sucursal_id: suc ? suc.id : null,
+    sucursal_nombre: suc ? suc.nombre : null,
+    vendedor_id: ven ? ven.id : null,
+    vendedor_nombre: ven ? ven.nombre : null,
+    medio_pago: g('cf-medio') || null,
+    total: g('cf-total') ? Number(g('cf-total')) : null,
+    estado: g('cf-estado') || 'pendiente',
+    observaciones: g('cf-obs') || null,
+  };
+}
+
+function nuevoCliente() {
+  openModal('Nuevo cliente', formClienteHTML(), [
+    { label:'Cancelar', cls:'', action: closeModal },
+    { label:'Guardar cliente', cls:'btn-edit', action: guardarClienteManual },
+  ]);
+}
+
+async function guardarClienteManual() {
+  const body = leerFormCliente();
+  if (!body.nombre) { showToast('El nombre es obligatorio', 'error'); return; }
+  body.origen = 'manual';
+  if (body.estado === 'completado') body.completado_at = new Date().toISOString();
+  try {
+    await sb('clientes_seguimiento', { method:'POST', prefer:'return=minimal', body });
+    closeModal(); await loadClientes();
+    showToast('Cliente cargado', 'success');
+  } catch(e) { showToast('No se pudo guardar: ' + String(e.message).slice(0, 80), 'error'); }
+}
+
+function editarCliente(id) {
+  const c = clientesData.find(x => x.id === id); if (!c) return;
+  openModal('Editar cliente', formClienteHTML(c), [
+    { label:'Cancelar', cls:'', action: closeModal },
+    { label:'Guardar cambios', cls:'btn-edit', action: () => actualizarCliente(id) },
+  ]);
+}
+
+async function actualizarCliente(id) {
+  const c = clientesData.find(x => x.id === id); if (!c) return;
+  const body = leerFormCliente();
+  if (!body.nombre) { showToast('El nombre es obligatorio', 'error'); return; }
+  if (body.estado !== c.estado) body.completado_at = body.estado === 'completado' ? new Date().toISOString() : null;
+  try {
+    await sb(`clientes_seguimiento?id=eq.${id}`, { method:'PATCH', prefer:'return=minimal', body });
+    closeModal(); await loadClientes();
+    showToast('Cliente actualizado', 'success');
+  } catch(e) { showToast('No se pudo guardar: ' + String(e.message).slice(0, 80), 'error'); }
+}
+
+function eliminarCliente(id) {
+  const c = clientesData.find(x => x.id === id); if (!c) return;
+  openModal('Eliminar cliente', `<p style="font-size:14px">¿Seguro que querés eliminar a <b>${esc(cliNombre(c))}</b>? Esta acción no se puede deshacer.</p>`, [
+    { label:'Cancelar', cls:'', action: closeModal },
+    { label:'Eliminar', cls:'btn-danger', action: async () => {
+      try {
+        await sb(`clientes_seguimiento?id=eq.${id}`, { method:'DELETE' });
+        closeModal(); await loadClientes();
+        showToast('Cliente eliminado', 'success');
+      } catch(e) { showToast('No se pudo eliminar', 'error'); }
+    } },
+  ]);
 }
 
 function esc(s) {
