@@ -2781,9 +2781,15 @@ async function loadClientes() {
     clientesData = await sb('clientes_seguimiento?select=*&order=created_at.desc&limit=1000') || [];
   } catch(e) {
     const msg = String(e.message || e);
-    const falta = msg.includes('clientes_seguimiento') || msg.includes('42P01') || msg.includes('PGRST205');
-    document.getElementById('cli-table-wrap').innerHTML = `<div style="text-align:center;padding:40px;color:var(--red)">
-      ${falta ? 'La tabla <b>clientes_seguimiento</b> todavía no existe. Creala corriendo el archivo <b>clientes_seguimiento.sql</b> en Supabase → SQL Editor.' : 'Error al cargar clientes: ' + esc(msg.slice(0,200))}
+    console.error('[clientes] error al cargar:', msg);
+    let ayuda = '';
+    if (msg.includes('PGRST205') || msg.includes('schema cache') || msg.includes('42P01'))
+      ayuda = 'Supabase todavía no reconoce la tabla. Corré en el SQL Editor: <code>notify pgrst, \'reload schema\';</code>';
+    else if (msg.includes('42501') || msg.toLowerCase().includes('permission denied'))
+      ayuda = 'La tabla existe pero falta darle permisos. Corré en el SQL Editor el archivo <b>clientes_seguimiento_permisos.sql</b>.';
+    document.getElementById('cli-table-wrap').innerHTML = `<div style="text-align:center;padding:40px;color:var(--red);line-height:1.7">
+      <b>No se pudieron cargar los clientes.</b><br>${ayuda}
+      <div style="margin-top:12px;font-size:12px;color:var(--text-3);font-family:monospace;word-break:break-word">${esc(msg.slice(0,300))}</div>
     </div>`;
     document.getElementById('cli-stats').innerHTML = '';
     return;
